@@ -4,112 +4,122 @@ import com.comp2042.logic.bricks.Brick;
 import com.comp2042.logic.bricks.BrickGenerator;
 import com.comp2042.logic.bricks.RandomBrickGenerator;
 
-import java.awt.*;
+import java.awt.Point;
 
-public class SimpleBoard implements Board {
+public final class SimpleBoard implements Board {
 
     private final int width;
     private final int height;
     private final BrickGenerator brickGenerator;
     private final BrickRotator brickRotator;
     private int[][] currentGameMatrix;
-    private Point currentOffset;
+    private Point currentBrickPosition;
     private final Score score;
 
-    public SimpleBoard(int width, int height) {
-        this.width = width;
+    private int[][] lastBrickShape = null;
+    private Point lastBrickPosition = null;
+
+    public SimpleBoard(int height, int width) {
         this.height = height;
-        currentGameMatrix = new int[width][height];
-        brickGenerator = new RandomBrickGenerator();
-        brickRotator = new BrickRotator();
-        score = new Score();
+        this.width = width;
+        this.currentGameMatrix = new int[height][width];
+        this.brickGenerator = new RandomBrickGenerator();
+        this.brickRotator = new BrickRotator();
+        this.score = new Score();
+        this.currentBrickPosition = new Point(0, 0);
     }
 
     @Override
     public boolean moveBrickDown() {
-        int[][] currentMatrix = MatrixOperations.copy(currentGameMatrix);
-        Point p = new Point(currentOffset);
-        p.translate(0, 1);
-        boolean conflict = MatrixOperations.intersect(currentMatrix, brickRotator.getCurrentShape(), (int) p.getX(), (int) p.getY());
-        if (conflict) {
-            return false;
-        } else {
-            currentOffset = p;
-            return true;
-        }
-    }
+        int[][] brick = brickRotator.getCurrentShape();
+        Point newPos = new Point(currentBrickPosition.x, currentBrickPosition.y + 1);
 
+        if (collidesAt(currentGameMatrix, brick, newPos.x, newPos.y)) {
+            return false;
+        }
+        currentBrickPosition = newPos;
+        return true;
+    }
 
     @Override
     public boolean moveBrickLeft() {
-        int[][] currentMatrix = MatrixOperations.copy(currentGameMatrix);
-        Point p = new Point(currentOffset);
-        p.translate(-1, 0);
-        boolean conflict = MatrixOperations.intersect(currentMatrix, brickRotator.getCurrentShape(), (int) p.getX(), (int) p.getY());
-        if (conflict) {
+        int[][] brick = brickRotator.getCurrentShape();
+        int minCol = getMinCol(brick);
+        int realLeftX = currentBrickPosition.x + minCol;
+        if (realLeftX <= 0) {
             return false;
-        } else {
-            currentOffset = p;
-            return true;
         }
+        Point newPos = new Point(currentBrickPosition.x - 1, currentBrickPosition.y);
+        if (collidesAt(currentGameMatrix, brick, newPos.x, newPos.y)) {
+            return false;
+        }
+        currentBrickPosition = newPos;
+        return true;
     }
 
     @Override
     public boolean moveBrickRight() {
-        int[][] currentMatrix = MatrixOperations.copy(currentGameMatrix);
-        Point p = new Point(currentOffset);
-        p.translate(1, 0);
-        boolean conflict = MatrixOperations.intersect(currentMatrix, brickRotator.getCurrentShape(), (int) p.getX(), (int) p.getY());
-        if (conflict) {
+        int[][] brick = brickRotator.getCurrentShape();
+        Point newPos = new Point(currentBrickPosition.x + 1, currentBrickPosition.y);
+        if (collidesAt(currentGameMatrix, brick, newPos.x, newPos.y)) {
             return false;
-        } else {
-            currentOffset = p;
-            return true;
         }
+        currentBrickPosition = newPos;
+        return true;
     }
 
     @Override
     public boolean rotateLeftBrick() {
-        int[][] currentMatrix = MatrixOperations.copy(currentGameMatrix);
-        NextShapeInfo nextShape = brickRotator.getNextShape();
-        boolean conflict = MatrixOperations.intersect(currentMatrix, nextShape.getShape(), (int) currentOffset.getX(), (int) currentOffset.getY());
-        if (conflict) {
+        NextShapeInfo next = brickRotator.getNextShape();
+        int[][] rotated = next.getShape();
+        if (collidesAt(currentGameMatrix, rotated, currentBrickPosition.x, currentBrickPosition.y)) {
             return false;
-        } else {
-            brickRotator.setCurrentShape(nextShape.getPosition());
-            return true;
         }
+        brickRotator.setCurrentShape(next.getPosition());
+        return true;
     }
 
     @Override
     public boolean createNewBrick() {
-        Brick currentBrick = brickGenerator.getBrick();
-        brickRotator.setBrick(currentBrick);
-        currentOffset = new Point(4, 10);
-        return MatrixOperations.intersect(currentGameMatrix, brickRotator.getCurrentShape(), (int) currentOffset.getX(), (int) currentOffset.getY());
+        Brick b = brickGenerator.getBrick();
+        brickRotator.setBrick(b);
+        int[][] brick = brickRotator.getCurrentShape();
+        int minCol = getMinCol(brick);
+        int maxCol = getMaxCol(brick);
+        int brickEffectiveWidth = maxCol - minCol + 1;
+        int startX = (width - brickEffectiveWidth) / 2 - minCol;
+        if (startX < 0) startX = 0;
+        currentBrickPosition = new Point(startX, 0);
+        return collidesAt(currentGameMatrix, brick, currentBrickPosition.x, currentBrickPosition.y);
     }
 
     @Override
     public int[][] getBoardMatrix() {
-        return currentGameMatrix;
+        return MatrixOperations.copy(currentGameMatrix);
     }
 
     @Override
     public ViewData getViewData() {
-        return new ViewData(brickRotator.getCurrentShape(), (int) currentOffset.getX(), (int) currentOffset.getY(), brickGenerator.getNextBrick().getShapeMatrix().get(0));
+        int[][] brick = brickRotator.getCurrentShape();
+        int[][] next = brickGenerator.getNextBrick().getShapeMatrix().get(0);
+        return new ViewData(brick, currentBrickPosition.x, currentBrickPosition.y, next);
     }
 
     @Override
     public void mergeBrickToBackground() {
-        currentGameMatrix = MatrixOperations.merge(currentGameMatrix, brickRotator.getCurrentShape(), (int) currentOffset.getX(), (int) currentOffset.getY());
+        int[][] brick = brickRotator.getCurrentShape();
+
+        lastBrickShape = MatrixOperations.copy(brick);
+        lastBrickPosition = new Point(currentBrickPosition);
+
+        currentGameMatrix = MatrixOperations.merge(currentGameMatrix, brick, currentBrickPosition.x, currentBrickPosition.y);
     }
 
     @Override
     public ClearRow clearRows() {
-        ClearRow clearRow = MatrixOperations.checkRemoving(currentGameMatrix);
-        currentGameMatrix = clearRow.getNewMatrix();
-        return clearRow;
-
+        ClearRow cr = MatrixOperations.checkRemoving(currentGameMatrix);
+        currentGameMatrix = cr.getNewMatrix();
+        return cr;
     }
 
     @Override
@@ -117,11 +127,74 @@ public class SimpleBoard implements Board {
         return score;
     }
 
-
     @Override
     public void newGame() {
-        currentGameMatrix = new int[width][height];
+        currentGameMatrix = new int[height][width];
         score.reset();
+        lastBrickShape = null;
+        lastBrickPosition = null;
         createNewBrick();
+    }
+
+    public void removeLastFixedBrick() {
+        if (lastBrickShape == null || lastBrickPosition == null) return;
+
+        int[][] shape = lastBrickShape;
+        int baseX = lastBrickPosition.x;
+        int baseY = lastBrickPosition.y;
+
+        for (int i = 0; i < shape.length; i++) {
+            for (int j = 0; j < shape[i].length; j++) {
+                if (shape[i][j] != 0) {
+                    int tx = baseX + j;
+                    int ty = baseY + i;
+                    if (tx >= 0 && tx < width && ty >= 0 && ty < height) {
+                        currentGameMatrix[ty][tx] = 0;
+                    }
+                }
+            }
+        }
+
+        lastBrickShape = null;
+        lastBrickPosition = null;
+    }
+
+    public void updateBoardMatrix(int[][] newMatrix) {
+        if (newMatrix == null) return;
+        this.currentGameMatrix = MatrixOperations.copy(newMatrix);
+    }
+
+    private boolean collidesAt(int[][] matrix, int[][] brick, int x, int y) {
+        if (matrix == null || brick == null) return true;
+        int rows = matrix.length;
+        int cols = matrix[0].length;
+        for (int i = 0; i < brick.length; i++) {
+            for (int j = 0; j < brick[i].length; j++) {
+                if (brick[i][j] == 0) continue;
+                int tx = x + j;
+                int ty = y + i;
+                if (tx < 0 || ty < 0 || tx >= cols || ty >= rows) return true;
+                if (matrix[ty][tx] != 0) return true;
+            }
+        }
+        return false;
+    }
+
+    private int getMinCol(int[][] brick) {
+        for (int col = 0; col < brick[0].length; col++) {
+            for (int row = 0; row < brick.length; row++) {
+                if (brick[row][col] != 0) return col;
+            }
+        }
+        return 0;
+    }
+
+    private int getMaxCol(int[][] brick) {
+        for (int col = brick[0].length - 1; col >= 0; col--) {
+            for (int row = 0; row < brick.length; row++) {
+                if (brick[row][col] != 0) return col;
+            }
+        }
+        return brick[0].length - 1;
     }
 }
