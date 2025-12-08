@@ -30,28 +30,33 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.ResourceBundle;
 
+/**
+ * Controller class for the Tetris GUI.
+ * Handles rendering, input, game state, skills, and animations.
+ */
 public class GuiController implements Initializable {
 
-    private static final int BRICK_SIZE = 20;
-    private static final int FALL_INTERVAL = 400;
-    private static final int BRICK_ARC = 4;
-    private static final int BRICK_STROKE_WIDTH = 1;
+    private static final int BRICK_SIZE = 20; // size of each brick in pixels
+    private static final int FALL_INTERVAL = 400; // automatic falling interval in ms
+    private static final int BRICK_ARC = 4; // rounded corner for bricks
+    private static final int BRICK_STROKE_WIDTH = 1; // brick border width
 
-    @FXML private GridPane gamePanel;
-    @FXML private Group groupNotification;
-    @FXML private GridPane brickPanel;
-    @FXML private GameOverPanel gameOverPanel;
-    @FXML private Label scoreLabel;
-    @FXML private Button pauseButton;
-    @FXML private Button newGameButton;
+    @FXML private GridPane gamePanel; // main game panel grid
+    @FXML private Group groupNotification; // group for showing notifications (bonus points)
+    @FXML private GridPane brickPanel; // panel for current moving brick
+    @FXML private GameOverPanel gameOverPanel; // game over display panel
+    @FXML private Label scoreLabel; // score display label
+    @FXML private Button pauseButton; // pause/resume button
+    @FXML private Button newGameButton; // new game button
 
-    private Rectangle[][] displayMatrix;
-    private Rectangle[][] brickRectangles;
-    private InputEventListener eventListener;
-    private Timeline fallTimeline;
-    private final BooleanProperty isPaused = new SimpleBooleanProperty(false);
-    private final BooleanProperty isGameOver = new SimpleBooleanProperty(false);
+    private Rectangle[][] displayMatrix; // matrix for background bricks
+    private Rectangle[][] brickRectangles; // matrix for current moving brick
+    private InputEventListener eventListener; // listener for input/game events
+    private Timeline fallTimeline; // timeline for automatic falling
+    private final BooleanProperty isPaused = new SimpleBooleanProperty(false); // pause state
+    private final BooleanProperty isGameOver = new SimpleBooleanProperty(false); // game over state
 
+    // Z skill UI elements and cooldown
     private VBox zSkillBox;
     private StackPane zSkillIcon;
     private Label zCooldownLabel;
@@ -59,6 +64,7 @@ public class GuiController implements Initializable {
     private int zSkillTimeLeft = Z_SKILL_COOLDOWN;
     private Timeline zSkillTimeline;
 
+    // X skill UI elements and cooldown
     private VBox xSkillBox;
     private StackPane xSkillIcon;
     private Label xCooldownLabel;
@@ -66,6 +72,10 @@ public class GuiController implements Initializable {
     private int xSkillTimeLeft = X_SKILL_COOLDOWN;
     private Timeline xSkillTimeline;
 
+    /**
+     * Initializes the GUI controller.
+     * Sets up font, panels, effects, and skill UI.
+     */
     @Override
     public void initialize(URL location, ResourceBundle resources) {
         loadDigitalFont();
@@ -75,6 +85,7 @@ public class GuiController implements Initializable {
         initSkillUI();
     }
 
+    /** Loads a custom digital font for score display. */
     private void loadDigitalFont() {
         try {
             URL fontUrl = getClass().getClassLoader().getResource("digital.ttf");
@@ -84,6 +95,7 @@ public class GuiController implements Initializable {
         }
     }
 
+    /** Initializes main game panel layout and key listener. */
     private void initGamePanel() {
         gamePanel.setFocusTraversable(true);
         gamePanel.requestFocus();
@@ -96,13 +108,19 @@ public class GuiController implements Initializable {
         gamePanel.setPrefHeight((BRICK_SIZE + gamePanel.getVgap()) * 20 - gamePanel.getVgap());
     }
 
+    /** Initializes game over panel visibility. */
     private void initGameOverPanel() {
         gameOverPanel.setVisible(false);
     }
 
+    /** Initializes any text effects (currently empty placeholder). */
     private void initTextEffects() {
     }
 
+    /**
+     * Handles key press events for movement, rotation, pause, new game, and skills.
+     * @param keyEvent the key pressed
+     */
     private void handleKeyPress(KeyEvent keyEvent) {
         if (isGameOver.get()) {
             if (keyEvent.getCode() == KeyCode.N) newGame(null);
@@ -153,12 +171,18 @@ public class GuiController implements Initializable {
         keyEvent.consume();
     }
 
+    /**
+     * Initializes game view with board and current brick.
+     * @param boardMatrix board background matrix
+     * @param viewData current moving brick data
+     */
     public void initGameView(int[][] boardMatrix, ViewData viewData) {
         initBackgroundBricks(boardMatrix);
         initCurrentBrick(viewData);
         initFallTimeline();
     }
 
+    /** Initializes background bricks on the game panel. */
     private void initBackgroundBricks(int[][] boardMatrix) {
         displayMatrix = new Rectangle[boardMatrix.length][boardMatrix[0].length];
         gamePanel.setHgap(1);
@@ -173,6 +197,7 @@ public class GuiController implements Initializable {
         }
     }
 
+    /** Initializes current moving brick panel. */
     private void initCurrentBrick(ViewData viewData) {
         int[][] brickMatrix = viewData.getBrickData();
         brickRectangles = new Rectangle[brickMatrix.length][brickMatrix[0].length];
@@ -190,6 +215,7 @@ public class GuiController implements Initializable {
         updateBrickPosition(viewData);
     }
 
+    /** Sets visual style for a brick based on color code. */
     private void setBrickStyle(Rectangle brick, int colorCode) {
         brick.setFill(getBrickColor(colorCode));
         brick.setArcHeight(BRICK_ARC);
@@ -198,6 +224,7 @@ public class GuiController implements Initializable {
         brick.setStroke(colorCode == 0 ? Color.TRANSPARENT : Color.BLACK);
     }
 
+    /** Maps color code to JavaFX color. */
     private Paint getBrickColor(int colorCode) {
         return switch (colorCode) {
             case 0 -> Color.TRANSPARENT;
@@ -212,6 +239,7 @@ public class GuiController implements Initializable {
         };
     }
 
+    /** Updates current brick panel position according to board coordinates. */
     private void updateBrickPosition(ViewData viewData) {
         if (isPaused.get()) return;
         int x = viewData.getxPosition();
@@ -222,6 +250,10 @@ public class GuiController implements Initializable {
         brickPanel.setLayoutY(layoutY);
     }
 
+    /**
+     * Refreshes the current moving brick.
+     * @param viewData current brick data
+     */
     public void refreshBrick(ViewData viewData) {
         updateBrickPosition(viewData);
         int[][] brickMatrix = viewData.getBrickData();
@@ -247,6 +279,10 @@ public class GuiController implements Initializable {
         }
     }
 
+    /**
+     * Refreshes the background bricks according to board matrix.
+     * @param boardMatrix current board state
+     */
     public void refreshGameBackground(int[][] boardMatrix) {
         for (int row = 0; row < boardMatrix.length; row++) {
             for (int col = 0; col < boardMatrix[row].length; col++) {
@@ -255,6 +291,10 @@ public class GuiController implements Initializable {
         }
     }
 
+    /**
+     * Moves current brick down and updates board.
+     * @param event MoveEvent triggered by user or timeline
+     */
     private void moveBrickDown(MoveEvent event) {
         if (isPaused.get()) return;
         DownData downData = eventListener.onDownEvent(event);
@@ -267,6 +307,7 @@ public class GuiController implements Initializable {
         gamePanel.requestFocus();
     }
 
+    /** Initializes automatic falling timeline. */
     private void initFallTimeline() {
         fallTimeline = new Timeline(new KeyFrame(
                 Duration.millis(FALL_INTERVAL),
@@ -276,6 +317,7 @@ public class GuiController implements Initializable {
         fallTimeline.play();
     }
 
+    /** Toggles pause state and updates button text. */
     private void togglePause() {
         isPaused.set(!isPaused.get());
         if (isPaused.get()) {
@@ -292,10 +334,15 @@ public class GuiController implements Initializable {
         gamePanel.requestFocus();
     }
 
+    /**
+     * Binds a score property to the score label.
+     * @param scoreProperty score property from game model
+     */
     public void bindScore(IntegerProperty scoreProperty) {
         scoreLabel.textProperty().bind(scoreProperty.asString("Score: %d"));
     }
 
+    /** Handles game over state, stops timelines, shows panel. */
     public void gameOver() {
         if (fallTimeline != null) fallTimeline.stop();
         if (zSkillTimeline != null) zSkillTimeline.stop();
@@ -305,6 +352,7 @@ public class GuiController implements Initializable {
         pauseButton.setDisable(true);
     }
 
+    /** Starts a new game and resets relevant states. */
     @FXML
     public void newGame(ActionEvent actionEvent) {
         if (fallTimeline != null) fallTimeline.stop();
@@ -321,15 +369,18 @@ public class GuiController implements Initializable {
         startXSkillCooldown();
     }
 
+    /** Handles pause button action. */
     @FXML
     public void pauseGame(ActionEvent actionEvent) {
         togglePause();
     }
 
+    /** Sets the input event listener for game actions. */
     public void setEventListener(InputEventListener eventListener) {
         this.eventListener = eventListener;
     }
 
+    /** Initializes the skill UI panels and positions. */
     private void initSkillUI() {
         zSkillIcon = new StackPane();
         zSkillIcon.setPrefSize(BRICK_SIZE, BRICK_SIZE);
@@ -390,6 +441,7 @@ public class GuiController implements Initializable {
         startXSkillCooldown();
     }
 
+    /** Starts Z skill cooldown timer. */
     private void startZSkillCooldown() {
         zSkillTimeLeft = Z_SKILL_COOLDOWN;
         zCooldownLabel.setText(String.valueOf(zSkillTimeLeft));
@@ -411,6 +463,7 @@ public class GuiController implements Initializable {
         zSkillTimeline.play();
     }
 
+    /** Starts X skill cooldown timer. */
     private void startXSkillCooldown() {
         xSkillTimeLeft = X_SKILL_COOLDOWN;
         xCooldownLabel.setText(String.valueOf(xSkillTimeLeft));
@@ -432,6 +485,7 @@ public class GuiController implements Initializable {
         xSkillTimeline.play();
     }
 
+    /** Triggers Z skill: removes a random filled row from the board. */
     private void triggerZSkill() {
         if (!(eventListener instanceof GameController)) return;
         SimpleBoard board = ((GameController) eventListener).getBoard();
@@ -473,6 +527,7 @@ public class GuiController implements Initializable {
         refreshGameBackground(matrix);
     }
 
+    /** Triggers X skill: removes the last fixed brick from the board. */
     private void triggerXSkill() {
         if (!(eventListener instanceof GameController)) return;
         SimpleBoard board = ((GameController) eventListener).getBoard();
